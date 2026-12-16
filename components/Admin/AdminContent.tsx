@@ -97,6 +97,9 @@ interface AdminOrder {
   labelUrl: string | null;
   invoiceUrl: string | null;
   trackingUrl: string | null;
+  shiprocketShipmentId: string | null;
+  internalInvoiceUrl: string | null;
+  invoiceNumber: string | null;
   ndrAt: string | null;
   ndrReason: string | null;
   ndrResolvedAt: string | null;
@@ -410,6 +413,44 @@ export default function AdminContent({ initialTab }: AdminContentProps = {}) {
       qc.invalidateQueries({ queryKey: ["admin-orders-ndr-count"] });
     },
   });
+
+  const [shipError, setShipError] = useState<{ orderId: string; message: string } | null>(null);
+  const shipOrder = useMutation({
+    mutationFn: (orderId: string) => api.post(`/admin/orders/${orderId}/ship`),
+    onSuccess: () => {
+      setShipError(null);
+      qc.invalidateQueries({ queryKey: ["admin-orders"] });
+    },
+    onError: (err, orderId) => setShipError({ orderId, message: getAxiosErrorMessage(err, "Failed to ship via Shiprocket") }),
+  });
+
+  // The admin invoice route needs the in-memory bearer token, which a plain <a href> navigation
+  // can't carry — fetch it as a blob through the authenticated client and open it as an object URL instead.
+  const [invoiceLoadingId, setInvoiceLoadingId] = useState<string | null>(null);
+  const [invoiceError, setInvoiceError] = useState<{ orderId: string; message: string } | null>(null);
+  const viewInvoice = async (orderId: string) => {
+    setInvoiceLoadingId(orderId);
+    setInvoiceError(null);
+    try {
+      const res = await api.get(`/admin/orders/${orderId}/invoice`, { responseType: "blob" });
+      const url = URL.createObjectURL(res.data);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      // A blob responseType also wraps an error's JSON body in a Blob — unwrap it for a readable message.
+      let message = getAxiosErrorMessage(err, "Failed to load invoice");
+      const data = (err as { response?: { data?: unknown } })?.response?.data;
+      if (data instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await data.text());
+          if (parsed?.message) message = parsed.message;
+        } catch { /* not JSON — keep the generic message */ }
+      }
+      setInvoiceError({ orderId, message });
+    } finally {
+      setInvoiceLoadingId(null);
+    }
+  };
 
   const deleteProduct = useMutation({
     mutationFn: (id: string) => api.delete(`/admin/products/${id}`),
@@ -1469,6 +1510,35 @@ export default function AdminContent({ initialTab }: AdminContentProps = {}) {
                                 )}
                               </div>
                             </div>
+
+                            {/* Manual shipping / invoice actions — "Ship" only matters once the order is
+                                CONFIRMED/PROCESSING and doesn't have a real AWB yet (a shipment can exist at
+                                Shiprocket with no AWB if assignment previously failed — that's resumable, so
+                                it still shows the button, worded as a retry); Invoice is available any
+                                time after that (lazily assigns a permanent invoice number on first view). */}
+                            {["CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED"].includes(order.status) && (
+                              <div className="flex flex-wrap items-center gap-2">
+                                {!order.trackingNumber && ["CONFIRMED", "PROCESSING"].includes(order.status) && (
+                                  <button
+                                    onClick={() => shipOrder.mutate(order.id)}
+                                    disabled={shipOrder.isPending}
+                                    className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+                                  >
+                                    <Truck size={13} /> {shipOrder.isPending ? "Sending…" : order.shiprocketShipmentId ? "Retry Shiprocket AWB" : "Ship to Shiprocket"}
+                                  </button>
+                                )}
+                                <button
+                                  onClick={() => viewInvoice(order.id)}
+                                  disabled={invoiceLoadingId === order.id}
+                                  className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors"
+                                >
+                                  {invoiceLoadingId === order.id ? "Loading…" : order.internalInvoiceUrl ? "View Invoice" : "Generate Invoice"}
+                                </button>
+                                {order.invoiceNumber && <span className="text-[11px] font-mono text-slate-400">{order.invoiceNumber}</span>}
+                              </div>
+                            )}
+                            {shipError?.orderId === order.id && <p className="text-xs text-red-600">{shipError.message}</p>}
+                            {invoiceError?.orderId === order.id && <p className="text-xs text-red-600">{invoiceError.message}</p>}
 
                             {/* Tracking Banner if Shipped */}
                             {order.trackingNumber && (

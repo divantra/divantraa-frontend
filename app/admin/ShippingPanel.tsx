@@ -2,9 +2,89 @@
 
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Truck, Wallet } from "lucide-react";
+import { RefreshCw, Truck, Wallet, Settings, Printer, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { getAxiosErrorMessage } from "@/lib/errorUtils";
+
+interface AppSettings { autoPrintInvoice: boolean; autoSendToShiprocket: boolean }
+
+/** "Auto print invoice" / "Auto send to Shiprocket" toggles — when the Shiprocket toggle is off, orders
+ *  wait for a manual "Ship" click from the order detail page instead of shipping themselves. */
+function SettingsSection({ isAdmin }: { isAdmin: boolean }) {
+  const qc = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+
+  const { data, isLoading } = useQuery<AppSettings>({
+    queryKey: ["admin-settings"],
+    queryFn: async () => (await api.get("/admin/settings")).data.data,
+  });
+
+  const update = useMutation({
+    mutationFn: (patch: Partial<AppSettings>) => api.patch("/admin/settings", patch),
+    onMutate: async (patch) => {
+      setError(null);
+      await qc.cancelQueries({ queryKey: ["admin-settings"] });
+      const previous = qc.getQueryData<AppSettings>(["admin-settings"]);
+      if (previous) qc.setQueryData<AppSettings>(["admin-settings"], { ...previous, ...patch });
+      return { previous };
+    },
+    onError: (e, _patch, context) => {
+      setError(getAxiosErrorMessage(e));
+      if (context?.previous) qc.setQueryData(["admin-settings"], context.previous);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["admin-settings"] }),
+  });
+
+  if (isLoading || !data) return null;
+
+  return (
+    <section>
+      <h2 className="flex items-center gap-2 font-semibold text-ink mb-3"><Settings size={16} /> Shipping &amp; invoicing settings</h2>
+      {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 mb-3">{error}</div>}
+      <div className="grid sm:grid-cols-2 gap-3">
+        <ToggleCard
+          icon={<Send size={16} />}
+          title="Auto send to Shiprocket"
+          description="When on, every confirmed order ships automatically. When off, orders wait in the Orders tab for a manual “Ship” click."
+          checked={data.autoSendToShiprocket}
+          disabled={!isAdmin || update.isPending}
+          onChange={(v) => update.mutate({ autoSendToShiprocket: v })}
+        />
+        <ToggleCard
+          icon={<Printer size={16} />}
+          title="Auto print invoice"
+          description="When on, a GST invoice number is reserved the moment an order is confirmed, ready to print. When off, generate it manually from the order."
+          checked={data.autoPrintInvoice}
+          disabled={!isAdmin || update.isPending}
+          onChange={(v) => update.mutate({ autoPrintInvoice: v })}
+        />
+      </div>
+      {!isAdmin && <p className="text-xs text-ink/40 mt-2">Only Admins can change these — Staff can view.</p>}
+    </section>
+  );
+}
+
+function ToggleCard({ icon, title, description, checked, disabled, onChange }: {
+  icon: React.ReactNode; title: string; description: string; checked: boolean; disabled: boolean; onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-ink/10 bg-white p-4 shadow-sm flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="flex items-center gap-2 text-sm font-semibold text-ink">{icon} {title}</p>
+        <p className="text-xs text-ink/50 mt-1 leading-relaxed">{description}</p>
+      </div>
+      <button
+        role="switch"
+        aria-checked={checked}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={`shrink-0 relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${checked ? "bg-leaf" : "bg-ink/20"}`}
+      >
+        <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${checked ? "translate-x-6" : "translate-x-1"}`} />
+      </button>
+    </div>
+  );
+}
 
 interface ShipmentEventRow {
   id: string; eventId: string; type: string; orderId: string | null; awbCode: string | null;
@@ -54,6 +134,8 @@ export default function ShippingPanel({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="space-y-8">
       {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+
+      <SettingsSection isAdmin={isAdmin} />
 
       {/* COD remittance ledger */}
       <section>
