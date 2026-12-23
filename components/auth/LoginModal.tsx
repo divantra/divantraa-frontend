@@ -6,7 +6,6 @@ import { X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useUiStore } from "@/store/useUiStore";
-import { useCartStore } from "@/store/useCartStore";
 import { applyOtpInput, applyOtpPaste } from "@/lib/otp";
 import { useSendOtp, useResendOtp, useVerifyOtp } from "@/hooks/useAuth";
 import { ProfileStep } from "./ProfileStep";
@@ -41,7 +40,7 @@ const RESEND_SECONDS = 30;
  * New users see a short name/email step; returning users close straight into session.
  */
 export function LoginModal() {
-  const { isLoginModalOpen, closeLoginModal, loginNotice } = useUiStore();
+  const { isLoginModalOpen, closeLoginModal, loginNotice, loginContinueToCheckout } = useUiStore();
   const router = useRouter();
   const [step, setStep] = useState<ModalStep>("phone");
   const [phone, setPhone] = useState("");
@@ -52,13 +51,15 @@ export function LoginModal() {
 
   // Stable reference so AutoRedirectDone's useEffect([onClose]) never
   // resets the timeout when the parent re-renders during the 900 ms wait.
-  // After signing in, carry on to checkout when there is something in the cart;
-  // otherwise just close the modal and leave the customer where they were.
-  const hasCartItems = useCartStore((s) => s.items.length > 0);
+  // After signing in, go to checkout only when that's what the customer was actually doing (opened this
+  // modal from the cart's "Proceed to Checkout" button) — NOT just "cart happens to have something in
+  // it", which used to send people to checkout after signing in from the header or a session-expiry
+  // prompt, for an item they weren't trying to buy right now. Otherwise, go to the home page.
   const handleDone = useCallback(() => {
+    const goToCheckout = loginContinueToCheckout;
     closeLoginModal();
-    if (useCartStore.getState().items.length > 0) router.push("/checkout");
-  }, [closeLoginModal, router]);
+    router.push(goToCheckout ? "/checkout" : "/");
+  }, [closeLoginModal, router, loginContinueToCheckout]);
 
   // Prevent background body scroll while modal is open
   useEffect(() => {
@@ -375,7 +376,7 @@ export function LoginModal() {
 
                     {/* ── Step: Done ── */}
                     {step === "done" && (
-                      <AutoRedirectDone onClose={handleDone} toCheckout={hasCartItems} />
+                      <AutoRedirectDone onClose={handleDone} toCheckout={loginContinueToCheckout} />
                     )}
                   </div>
 
