@@ -10,7 +10,7 @@ import {
   Truck, CheckCircle2, XCircle, Clock, AlertCircle,
   MapPin, User as UserIcon, Wallet, Bell, LayoutDashboard,
   ExternalLink, LogOut, Menu, X, Copy, Check,
-  BarChart3, ArrowUpRight, Sun, Moon
+  BarChart3, ArrowUpRight, Sun, Moon, QrCode
 } from "lucide-react";
 import Image from "next/image";
 import { api } from "@/lib/api";
@@ -20,12 +20,13 @@ import type { Product, Category } from "@/types/product";
 import { getAxiosErrorMessage } from "@/lib/errorUtils";
 import PaymentsPanel, { RefundBox, CancelLineBox } from "@/app/admin/PaymentsPanel";
 import ShippingPanel from "@/app/admin/ShippingPanel";
+import BatchesPanel from "@/app/admin/BatchesPanel";
 import NotificationsPanel from "@/app/admin/NotificationsPanel";
 import { VariantTable } from "@/app/admin/VariantManager";
 
 // ── Types ─────────────────────────────────────────────────────
 
-type AdminTab = "overview" | "orders" | "payments" | "shipping" | "notifications" | "products" | "users";
+type AdminTab = "overview" | "orders" | "payments" | "shipping" | "notifications" | "products" | "batches" | "users";
 
 const VALID_TABS: AdminTab[] = [
   "overview",
@@ -34,6 +35,7 @@ const VALID_TABS: AdminTab[] = [
   "shipping",
   "notifications",
   "products",
+  "batches",
   "users",
 ];
 
@@ -762,6 +764,7 @@ export default function AdminContent({ initialTab }: AdminContentProps = {}) {
           badge: metrics.lowStockCount > 0 ? `${metrics.lowStockCount} low` : undefined,
           badgeColor: "bg-red-500",
         },
+        { key: "batches" as const, label: "Batches & QR Labels", icon: <QrCode size={18} />, adminOnly: false },
       ],
     },
     {
@@ -931,6 +934,8 @@ export default function AdminContent({ initialTab }: AdminContentProps = {}) {
                     ? "Shiprocket & COD Logistics"
                     : adminTab === "notifications"
                     ? "DLT & MSG91 Notifications"
+                    : adminTab === "batches"
+                    ? "Batch Traceability & QR Labels"
                     : "Customer Directory & Permissions"}
                 </h2>
               </div>
@@ -2157,6 +2162,15 @@ export default function AdminContent({ initialTab }: AdminContentProps = {}) {
           {adminTab === "notifications" && isAdmin && (
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-sm">
               <NotificationsPanel isAdmin={isAdmin} />
+            </div>
+          )}
+
+          {/* ═══════════════════════════════════════════════════════════
+              TAB: BATCH TRACEABILITY & QR LABELS
+          ═══════════════════════════════════════════════════════════ */}
+          {adminTab === "batches" && (
+            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-sm">
+              <BatchesPanel isAdmin={isAdmin} />
             </div>
           )}
 

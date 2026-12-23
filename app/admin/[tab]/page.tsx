@@ -13,6 +13,7 @@ const VALID_TABS = [
   "shipping",
   "notifications",
   "products",
+  "batches",
   "users",
 ] as const;
 
