@@ -406,7 +406,9 @@ export default function CheckoutContent() {
         const { data } = await api.post("/orders/create-cod-order", shippingBody);
         orderDone.current = true;
         clearCart();
-        router.push(`/order-confirmation/${data.data.id}`);
+        // replace, not push: the checkout page must not stay in history — a back-button press right
+        // after a successful order must not resurface a stale, pre-clear view of the checkout page.
+        router.replace(`/order-confirmation/${data.data.id}`);
         return;
       }
 
@@ -457,8 +459,9 @@ export default function CheckoutContent() {
             // The browser is being sent to Cashfree's page / the bank; Cashfree brings it back to /payment/return.
           } else {
             // Finished without a redirect (e.g. the window was closed): ask our server what happened.
+            // replace, not push, for the same reason as the COD path above.
             orderDone.current = true;
-            router.push(`/payment/return?order_id=${encodeURIComponent(o.orderNumber)}`);
+            router.replace(`/payment/return?order_id=${encodeURIComponent(o.orderNumber)}`);
           }
           return;
         }

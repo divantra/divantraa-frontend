@@ -313,7 +313,7 @@ export default function CartContent() {
 
             <button
               onClick={() => {
-                if (!user) { openLoginModal(); return; }
+                if (!user) { openLoginModal(undefined, true); return; }
                 router.push("/checkout");
               }}
               className="mt-5 w-full rounded-xl bg-leaf text-white font-medium py-3.5 flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
